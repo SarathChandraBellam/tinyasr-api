@@ -1,0 +1,58 @@
+# TinyASR speech-to-text API
+
+Send a finished voice note to `POST /api/transcribe` and get back JSON with its transcript. The Rust function runs Telegram’s TinyASR model in-process. Cargo downloads the pinned model and voice activity detector at build time using `curl`. The compiled binary contains both assets, so transcription does not need a model download or an external API call.
+
+## Run locally
+
+With Rust stable and `curl` installed, run:
+
+```bash
+read -rsp 'API token: ' TINYASR_API_TOKEN
+echo
+export TINYASR_API_TOKEN
+cargo run --release --locked --bin transcribe
+```
+
+Enter a long random token that you can also use in a second shell. The local Vercel runtime listens on `127.0.0.1:3000`. Set `VERCEL_DEV_PORT` before starting the process to change the port.
+
+## Request
+
+Send the file bytes as the request body. For Telegram bot integrations, download the voice file through Telegram Bot API and forward those bytes from your backend. Keep both tokens on the backend.
+
+```bash
+curl --fail-with-body 'http://127.0.0.1:3000/api/transcribe?language=en' \
+  -H "Authorization: Bearer ${TINYASR_API_TOKEN}" \
+  -H 'Content-Type: audio/ogg' \
+  --data-binary @voice.ogg
+```
+
+```json
+{
+  "text": "Hello. This is a speech recognition test.",
+  "language": "en",
+  "duration_seconds": 8.0
+}
+```
+
+| Setting | Value |
+| --- | --- |
+| Formats | Ogg/Opus with one mono or stereo stream, or WAV with 16 kHz, mono, signed 16-bit PCM |
+| `language` | `en` (default), `ru`, or `uk` |
+| Limits | 4,000,000 upload bytes and 120 seconds of decoded audio |
+| Errors | `400` invalid audio or query, `401` bad token, `405` wrong method, `413` audio or upload too large, `415` unsupported format, `429` instance busy with `Retry-After: 1`, `500` internal failure |
+
+A clip without detected speech returns an empty `text` field. Results are synchronous. Audio and transcripts are handled in memory and omitted from application logs. Requests are authenticated with a shared bearer token.
+
+Convert other formats to supported WAV with FFmpeg if needed:
+
+```bash
+ffmpeg -i input.m4a -ac 1 -ar 16000 -c:a pcm_s16le voice.wav
+```
+
+## Deploy to Vercel
+
+Vercel’s [Rust runtime](https://vercel.com/docs/functions/runtimes/rust) discovers `api/transcribe.rs` via the Cargo binary entry. In the Vercel project, use the repository root, retain the detected Rust runtime, and set `TINYASR_API_TOKEN` as an environment variable for each environment you will use. The `vercel.json` configuration gives this function 60 seconds.
+
+For a CLI preview, run `npx vercel@latest link`, add the variable with `npx vercel@latest env add TINYASR_API_TOKEN preview`, then run `npx vercel@latest deploy`. Use its HTTPS URL in place of the localhost URL above. If Vercel Deployment Protection is enabled on the preview, the API client also needs authorized preview access. Use a separate project variable for production and deploy with `--prod` when ready.
+
+See the [Hobby capacity report](REPORT.md) for quotas, benchmark results, and scaling estimates.
