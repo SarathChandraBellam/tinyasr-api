@@ -2,6 +2,8 @@
 
 Send a finished voice note to `POST /api/transcribe` and get back JSON with its transcript. The Rust function runs Telegram’s TinyASR model in-process. Cargo downloads and verifies the pinned model and voice activity detector at build time using `curl`. Builds reuse the verified files in `target/tinyasr-models`. Set `TINYASR_MODEL_CACHE_DIR` to retain them elsewhere across clean builds. The compiled binaries embed both assets and load them once per process.
 
+[API usage](#request) · [On-device dictation](#on-device-dictation) · [Benchmark report](REPORT.md)
+
 ## Run locally
 
 With Rust stable and `curl` installed, run:
@@ -48,6 +50,27 @@ Convert other formats to supported WAV with FFmpeg if needed:
 ```bash
 ffmpeg -i input.m4a -ac 1 -ar 16000 -c:a pcm_s16le voice.wav
 ```
+
+### Call the hosted API
+
+Send audio to the production endpoint:
+
+```text
+https://tinyasr-api-sarath-chandra-bellams-projects.vercel.app/api/transcribe
+```
+
+Set `TINYASR_API_TOKEN` in your shell to your API bearer token. If you are signed in to the Vercel CLI with project access, `vercel curl` handles Deployment Protection:
+
+```bash
+npx vercel@latest curl '/api/transcribe?language=en' \
+  --deployment https://tinyasr-api-sarath-chandra-bellams-projects.vercel.app -- \
+  --fail-with-body \
+  -H "Authorization: Bearer ${TINYASR_API_TOKEN}" \
+  -H 'Content-Type: audio/ogg' \
+  --data-binary @voice.ogg
+```
+
+An automated backend can use an authorized Vercel bypass secret in the `x-vercel-protection-bypass` header alongside the API bearer token. Keep both credentials on the backend. [Vercel protection bypass](https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection/protection-bypass-automation)
 
 ### Repeat uploads
 

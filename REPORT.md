@@ -2,6 +2,27 @@
 
 Vercel’s official Rust Functions runtime is in beta and available on all plans. A short-clip speech-to-text API can run directly on Hobby. This implementation bundles one compressed TinyASR language pack and Silero VAD at build time, loads the models once per instance, and runs inference on a single CPU thread. The API accepts raw Telegram-style Ogg/Opus and 16 kHz mono WAV. Its bundled languages are English, Russian, and Ukrainian. Vercel allows Hobby for personal or non-commercial use. [Rust runtime](https://vercel.com/docs/functions/runtimes/rust) · [Vercel terms](https://vercel.com/legal/terms) · [TinyASR model card](https://huggingface.co/TelegramMessenger/TinyASR)
 
+## Live Vercel benchmark
+
+The production Rust function in Vercel's Washington, D.C. region was tested at 2026-12-31 19:16:29 UTC from the Codex Cloud workspace. The same synthetic English samples from the local benchmark were sent as Ogg/Opus over HTTPS. The stopwatch is curl's total request time, including network, TLS, upload, inference and response transfer. It excludes the Vercel CLI's setup time. [Production endpoint](https://tinyasr-api-sarath-chandra-bellams-projects.vercel.app/api/transcribe)
+
+| Clip length | Requests | Median | Min–max | Audio seconds per request second |
+| ---: | ---: | ---: | ---: | ---: |
+| 8 s | 8 | 1.40 s | 1.39–2.03 s | 5.7× |
+| 32 s | 8 | 4.98 s | 4.81–6.02 s | 6.4× |
+| 64 s | 8 | 9.01 s | 8.87–9.69 s | 7.1× |
+| 120 s | 3 | 15.79 s | 15.57–16.98 s | 7.6× |
+
+The first successful 8-second request on the production deployment took **3.09 s**. Both Ogg/Opus and WAV returned HTTP 200 with English text and the expected audio length. A request that cleared Vercel's deployment protection but omitted the application token returned HTTP 401. The public endpoint redirects requests lacking Vercel authorization.
+
+Requests were sequential and the service may move requests between instances. This is a latency benchmark for a single client, not a concurrency or accuracy benchmark. Vercel bills active CPU separately. Use the local CPU-based sizing estimates below until you have Vercel usage readings for a representative batch.
+
+## Optimized production deployment
+
+A 32-second English Ogg/Opus clip took **5.48 s** on its first upload to the production endpoint. Three identical uploads returned a cache hit and the same transcript, with a median of **1.52 s** end to end. Locally, concurrent identical requests shared one inference, and production returned a fresh result with `X-TinyASR-Cache: BYPASS` when asked to skip storage and reuse.
+
+The on-device harness emitted its first partial at **0.91 s** in a local real-time playback of the 8-second fixture, then returned a final transcript after the clip finished. That observation measures one synthetic English sample on the development machine. See the [README](README.md) for the streaming PCM contract and cache scope.
+
 ## Free allowance and platform limits
 
 | Resource | Hobby allowance or limit | Implication |
