@@ -1,6 +1,6 @@
 # TinyASR speech-to-text API
 
-Send a finished voice note to `POST /api/transcribe` and get back JSON with its transcript. The Rust function runs Telegram’s TinyASR model in-process. Cargo downloads the pinned model and voice activity detector at build time using `curl`. The compiled binary contains both assets, so transcription does not need a model download or an external API call.
+Send a finished voice note to `POST /api/transcribe` and get back JSON with its transcript. The Rust function runs Telegram’s TinyASR model in-process. Cargo downloads and verifies the pinned model and voice activity detector at build time using `curl`. Builds reuse the verified files in `target/tinyasr-models`. Set `TINYASR_MODEL_CACHE_DIR` to retain them elsewhere across clean builds. The compiled binaries embed both assets and load them once per process.
 
 ## Run locally
 
@@ -48,6 +48,23 @@ Convert other formats to supported WAV with FFmpeg if needed:
 ```bash
 ffmpeg -i input.m4a -ac 1 -ar 16000 -c:a pcm_s16le voice.wav
 ```
+
+### Repeat uploads
+
+Identical audio bytes with the same language and normalized content type reuse a successful transcript for up to five minutes on the same warm API instance. Concurrent matches on that instance share one transcription. The cache keeps up to 128 results, never stores upload bytes, and is scoped to this deployment's single backend bearer token. Cold starts and different instances have separate caches. If your backend handles sensitive audio, send `Cache-Control: no-store` on the request to skip reuse and storage. Successful responses include `X-TinyASR-Cache` with `MISS`, `HIT`, `COALESCED`, or `BYPASS`.
+
+## On-device dictation
+
+Use `tinyasr_api::dictation::Dictation` from Rust. Embed the library with Cargo’s `default-features = false` to omit the HTTP server dependencies. Create one session per recording, pass mono 16 kHz float PCM chunks to `push` as they arrive, then call `finish`. Partial updates contain the full display text and can revise recent words. The final update contains the complete transcript. Successive sessions reuse the loaded model.
+
+The standalone harness accepts streamed signed 16-bit little-endian PCM and emits one JSON object per line. For example, to play a fixture into it at recording speed:
+
+```bash
+cargo build --release --locked --bin dictate
+ffmpeg -re -i voice.ogg -ac 1 -ar 16000 -f s16le - | target/release/dictate en
+```
+
+The dictation harness runs locally or can be embedded in an app. The Vercel route takes complete file uploads.
 
 ## Deploy to Vercel
 
