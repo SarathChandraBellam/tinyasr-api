@@ -117,3 +117,57 @@ fn ogg_opus(data: &[u8]) -> Result<Vec<f32>, ApiError> {
     }
     Err(invalid())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pcm_wav(samples: &[i16], sample_rate: u32, channels: u16) -> Vec<u8> {
+        let data_len = (samples.len() * 2) as u32;
+        let mut wav = Vec::with_capacity(44 + samples.len() * 2);
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&(36 + data_len).to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt ");
+        wav.extend_from_slice(&16_u32.to_le_bytes());
+        wav.extend_from_slice(&1_u16.to_le_bytes());
+        wav.extend_from_slice(&channels.to_le_bytes());
+        wav.extend_from_slice(&sample_rate.to_le_bytes());
+        wav.extend_from_slice(&(sample_rate * u32::from(channels) * 2).to_le_bytes());
+        wav.extend_from_slice(&(channels * 2).to_le_bytes());
+        wav.extend_from_slice(&16_u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&data_len.to_le_bytes());
+        for sample in samples {
+            wav.extend_from_slice(&sample.to_le_bytes());
+        }
+        wav
+    }
+
+    #[test]
+    fn accepts_16khz_mono_pcm_wav() {
+        let wav = pcm_wav(&[0, 1, -1, 2], SAMPLE_RATE, 1);
+        let samples = decode(&wav, "audio/wav").expect("valid wav");
+        assert_eq!(samples.len(), 4);
+    }
+
+    #[test]
+    fn rejects_unsupported_content_type() {
+        let error = decode(b"not audio", "audio/mpeg").unwrap_err();
+        assert_eq!(error.0, http::StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    }
+
+    #[test]
+    fn rejects_wav_with_wrong_format() {
+        let wav = pcm_wav(&[0, 1], 44_100, 1);
+        let error = decode(&wav, "audio/wav").unwrap_err();
+        assert_eq!(error.0, http::StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    }
+
+    #[test]
+    fn rejects_audio_longer_than_120_seconds() {
+        let wav = pcm_wav(&vec![0; MAX_SAMPLES + 1], SAMPLE_RATE, 1);
+        let error = decode(&wav, "audio/wav").unwrap_err();
+        assert_eq!(error.0, http::StatusCode::PAYLOAD_TOO_LARGE);
+        assert_eq!(error.1, "Audio exceeds 120 seconds");
+    }
+}
