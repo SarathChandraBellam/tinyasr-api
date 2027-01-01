@@ -5,7 +5,6 @@ use http::{Method, StatusCode, header};
 use http_body_util::{BodyExt, LengthLimitError, Limited};
 use serde::Serialize;
 use serde_json::json;
-use subtle::ConstantTimeEq;
 use tinyasr::Transcription;
 use vercel_runtime::{Request, Response, ResponseBody};
 
@@ -70,9 +69,6 @@ fn response(status: StatusCode, value: serde_json::Value) -> Response<ResponseBo
     if status == StatusCode::METHOD_NOT_ALLOWED {
         builder = builder.header(header::ALLOW, "POST");
     }
-    if status == StatusCode::UNAUTHORIZED {
-        builder = builder.header(header::WWW_AUTHENTICATE, "Bearer");
-    }
     if status == StatusCode::TOO_MANY_REQUESTS {
         builder = builder.header(header::RETRY_AFTER, "1");
     }
@@ -88,29 +84,6 @@ async fn transcribe(request: Request) -> Result<(Transcript, cache::Status), Api
     }
     if parts.method != Method::POST {
         return Err(ApiError(StatusCode::METHOD_NOT_ALLOWED, "Use POST"));
-    }
-
-    let token = std::env::var("TINYASR_API_TOKEN")
-        .ok()
-        .filter(|token| !token.is_empty() && token.bytes().all(|byte| byte.is_ascii_graphic()))
-        .ok_or_else(|| {
-            eprintln!("TINYASR_API_TOKEN is missing or invalid");
-            ApiError::internal()
-        })?;
-    let authorized = parts
-        .headers
-        .get(header::AUTHORIZATION)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.split_once(' '))
-        .is_some_and(|(scheme, value)| {
-            scheme.eq_ignore_ascii_case("Bearer")
-                && bool::from(value.as_bytes().ct_eq(token.as_bytes()))
-        });
-    if !authorized {
-        return Err(ApiError(
-            StatusCode::UNAUTHORIZED,
-            "A valid bearer token is required",
-        ));
     }
 
     let language = match parts.uri.query() {

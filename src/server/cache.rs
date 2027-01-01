@@ -9,6 +9,7 @@ use tokio::sync::{Mutex, watch};
 
 use super::{ApiError, Transcript};
 
+// Warm-instance cache keyed by audio bytes, language, and content type.
 const TTL: Duration = Duration::from_secs(300);
 const MAX_ENTRIES: usize = 128;
 const MAX_TEXT_BYTES: usize = 16 * 1024;
@@ -128,4 +129,18 @@ pub async fn transcribe(
         .expect("completed transcription")
         .clone()
         .map(|transcript| (transcript, status))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn key_is_scoped_to_audio_language_and_content_type() {
+        let baseline = key(b"clip-a", "en", "audio/wav");
+        assert_eq!(baseline, key(b"clip-a", "en", "audio/wav"));
+        assert_ne!(baseline, key(b"clip-b", "en", "audio/wav"));
+        assert_ne!(baseline, key(b"clip-a", "ru", "audio/wav"));
+        assert_ne!(baseline, key(b"clip-a", "en", "audio/ogg"));
+    }
 }
