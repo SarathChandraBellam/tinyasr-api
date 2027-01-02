@@ -8,6 +8,8 @@ flate2 = "1"
 hound = { version = "3.5", optional = true }
 http = { version = "1", optional = true }
 http-body-util = { version = "0.1", optional = true }
+hyper = { version = "1", optional = true }
+hyper-util = { version = "0.1", features = ["tokio"], optional = true }
 ogg = { version = "0.9", optional = true }
 opus-decoder = { version = "0.1.1", optional = true }
 serde = { version = "1", features = ["derive"] }
@@ -20,13 +22,18 @@ vercel_runtime = { version = "2", optional = true }
 [features]
 default = ["api"]
 api = [
-    "dep:hound", "dep:http", "dep:http-body-util", "dep:ogg", "dep:opus-decoder",
-    "dep:sha2", "dep:tokio", "dep:vercel_runtime",
+    "dep:hound", "dep:http", "dep:http-body-util", "dep:hyper", "dep:hyper-util",
+    "dep:ogg", "dep:opus-decoder", "dep:sha2", "dep:tokio", "dep:vercel_runtime",
 ]
 
 [[bin]]
 name = "transcribe"
 path = "api/transcribe.rs"
+required-features = ["api"]
+
+[[bin]]
+name = "tinyasr-server"
+path = "src/bin/server.rs"
 required-features = ["api"]
 
 [build-dependencies]
