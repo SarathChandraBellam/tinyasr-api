@@ -625,6 +625,8 @@ dependencies = [
  "hound",
  "http",
  "http-body-util",
+ "hyper",
+ "hyper-util",
  "ogg",
  "opus-decoder",
  "serde",

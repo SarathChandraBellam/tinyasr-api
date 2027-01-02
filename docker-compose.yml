@@ -1,0 +1,17 @@
+services:
+  tinyasr:
+    image: ghcr.io/sarathchandrabellam/tinyasr-api:latest
+    ports:
+      - "3000:3000"
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "3000"
+    mem_limit: 512m
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/tinyasr-server", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    restart: unless-stopped

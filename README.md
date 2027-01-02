@@ -4,7 +4,7 @@ Send a finished voice note to `POST /api/transcribe` and get back JSON with its 
 
 The API is public: `POST /api/transcribe` does not require an Authorization header or API token.
 
-[API usage](#request) · [On-device dictation](#on-device-dictation) · [Benchmark report](REPORT.md)
+[API usage](#request) · [On-device dictation](#on-device-dictation) · [Coolify](#deploy-on-coolify) · [Benchmark report](REPORT.md)
 
 ## Run locally
 
@@ -15,6 +15,14 @@ cargo run --release --locked --bin transcribe
 ```
 
 The local Vercel runtime listens on `127.0.0.1:3000`. Set `VERCEL_DEV_PORT` before starting the process to change the port.
+
+For a standalone server that binds `0.0.0.0` and reads `PORT` (default `3000`) and optional `HOST` (default `0.0.0.0`):
+
+```bash
+cargo run --release --locked --bin tinyasr-server
+```
+
+`GET /health` returns `200` with `{"status":"ok"}`.
 
 ## Request
 
@@ -79,6 +87,27 @@ ffmpeg -re -i voice.ogg -ac 1 -ar 16000 -f s16le - | target/release/dictate en
 ```
 
 The dictation harness runs locally or can be embedded in an app. The Vercel route takes complete file uploads.
+
+## Deploy on Coolify
+
+Build and publish happen in GitHub Actions. Coolify only pulls the prebuilt image, so the Rust compile never runs on the Coolify server.
+
+1. After the first successful `Docker` workflow on `main`, open the GHCR package `tinyasr-api` and set its visibility to **Public**. Until that click, Coolify needs registry credentials for `ghcr.io`. To keep the package private, add a GitHub username and a personal access token with `read:packages` as a Coolify Docker registry.
+2. In Coolify, create a resource, choose **Docker Image**, and set the image to `ghcr.io/sarathchandrabellam/tinyasr-api:latest`.
+3. Set **Ports Exposes** to `3000`. The process listens on `0.0.0.0` and honors the `PORT` environment variable (default `3000`).
+4. Health check: leave the dashboard Healthcheck disabled so the image `HEALTHCHECK` is used, or set Check type to **CMD** and the command to `/usr/local/bin/tinyasr-server healthcheck`. Coolify HTTP checks need `curl` or `wget` inside the container; this image ships neither. The readiness path is `GET /health`.
+5. Set resource limits to **1 CPU** and **512M** memory. Peak RSS is about 160 MiB with a single inference thread.
+6. Assign a domain and deploy.
+
+`:sha-<short>` and semver tags (`v*` on the repository) are published alongside `:latest`. Prefer a digest or version tag when a deployment must stay pinned.
+
+Example Compose file with the same limits:
+
+```bash
+docker compose up
+```
+
+See `docker-compose.yml`.
 
 ## Deploy to Vercel
 

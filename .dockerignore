@@ -1,0 +1,14 @@
+.git
+.github
+.gitignore
+.dockerignore
+.local
+.vercel
+.env
+.env.*
+target
+tests
+README.md
+REPORT.md
+docker-compose.yml
+Dockerfile
